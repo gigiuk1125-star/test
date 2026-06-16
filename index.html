@@ -1,0 +1,270 @@
+<div>Teachable Machine Image Model</div>
+
+<button type="button" onclick="init()">Start</button>
+
+<div id="webcam-container"></div>
+
+<div id="label-container"></div>
+
+<div id="warning">
+    목을 펴세요!
+</div>
+
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+
+<script type="text/javascript">
+
+const URL = "./my_model/";
+
+let model, webcam, labelContainer, maxPredictions;
+
+
+// 나쁜 자세 시작 시간
+let badPostureStart = null;
+
+
+// 경고 중복 방지
+let warningActive = false;
+
+
+
+// 비프음 함수
+function beep(){
+
+    const audioContext =
+    new (window.AudioContext || window.webkitAudioContext)();
+
+
+    const oscillator =
+    audioContext.createOscillator();
+
+
+    oscillator.type = "sine";
+    oscillator.frequency.value = 800;
+
+
+    oscillator.connect(audioContext.destination);
+
+
+    oscillator.start();
+
+
+    setTimeout(()=>{
+        oscillator.stop();
+    },500);
+
+}
+
+
+
+
+
+async function init(){
+
+    const modelURL = URL + "model.json";
+    const metadataURL = URL + "metadata.json";
+
+
+    model = await tmImage.load(
+        modelURL,
+        metadataURL
+    );
+
+
+    maxPredictions =
+    model.getTotalClasses();
+
+
+
+    const flip = true;
+
+
+    webcam =
+    new tmImage.Webcam(200,200,flip);
+
+
+    await webcam.setup();
+
+    await webcam.play();
+
+
+
+    document
+    .getElementById("webcam-container")
+    .appendChild(webcam.canvas);
+
+
+
+    labelContainer =
+    document.getElementById("label-container");
+
+
+
+    for(let i=0;i<maxPredictions;i++){
+
+        labelContainer.appendChild(
+            document.createElement("div")
+        );
+
+    }
+
+
+    window.requestAnimationFrame(loop);
+
+}
+
+
+
+
+
+async function loop(){
+
+    webcam.update();
+
+    await predict();
+
+    window.requestAnimationFrame(loop);
+
+}
+
+
+
+
+
+async function predict(){
+
+
+    const prediction =
+    await model.predict(webcam.canvas);
+
+
+
+    let straightenScore = 0;
+
+
+
+    for(let i=0;i<maxPredictions;i++){
+
+
+        const classPrediction =
+        prediction[i].className
+        + ": "
+        + prediction[i].probability.toFixed(2);
+
+
+
+        labelContainer
+        .childNodes[i]
+        .innerHTML = classPrediction;
+
+
+
+        // ⭐ 실제 클래스 이름
+        if(prediction[i].className === "straighten"){
+
+            straightenScore =
+            prediction[i].probability;
+
+        }
+
+    }
+
+
+
+    checkPosture(straightenScore);
+
+}
+
+
+
+
+
+function checkPosture(score){
+
+
+    const warning =
+    document.getElementById("warning");
+
+
+
+    // straighten이 0.8보다 낮음
+    if(score < 0.8){
+
+
+
+        if(badPostureStart === null){
+
+            badPostureStart = Date.now();
+
+        }
+
+
+
+        const time =
+        (Date.now()-badPostureStart)/1000;
+
+
+
+        // 10초 유지
+        if(time >= 10 && !warningActive){
+
+
+            warning.style.display="block";
+
+
+            beep();
+
+
+            warningActive=true;
+
+        }
+
+
+
+    }else{
+
+
+        // 자세 회복
+
+
+        badPostureStart=null;
+
+
+        warning.style.display="none";
+
+
+        warningActive=false;
+
+
+    }
+
+
+}
+
+
+</script>
+
+
+
+<style>
+
+#warning{
+
+    display:none;
+
+    color:red;
+
+    font-size:40px;
+
+    font-weight:bold;
+
+    text-align:center;
+
+    margin-top:20px;
+
+}
+
+</style>
